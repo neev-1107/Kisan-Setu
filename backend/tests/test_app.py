@@ -1,0 +1,55 @@
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+from app.db import Base, get_db
+from app.main import app
+from app import models
+from app.engine import Rule, evaluate, eval_rule
+
+def R(f, o, v): return Rule(f, o, v, {"en": f})
+
+def test_rule_states():
+    assert eval_rule(R("a", "eq", True), {"a": True}) == "met"
+    assert eval_rule(R("a", "eq", True), {"a": False}) == "not_met"
+    assert eval_rule(R("a", "eq", True), {}) == "unclear"
+    assert eval_rule(R("a", "lte", 5), {"a": 3}) == "met"
+
+def test_unknown_operator_raises():
+    with pytest.raises(ValueError):
+        eval_rule(R("a", "like", 1), {"a": 1})
+
+def test_verdicts():
+    rules = [R("a", "eq", True), R("b", "eq", False)]
+    assert evaluate(rules, {"a": True, "b": False})[0] == "likely"
+    assert evaluate(rules, {"a": True})[0] == "maybe"
+    assert evaluate(rules, {"a": False})[0] == "unlikely"   # one failure outweighs unknowns
+    assert evaluate([], {})[0] == "maybe"
+
+@pytest.fixture
+def client():
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(eng)
+    S = sessionmaker(bind=eng)
+    with S() as db:
+        def add(slug, status, state):
+            s = models.Scheme(slug=slug, level="state", state_code=state, status=status, official_url="https://example.gov.in")
+            s.translations = [models.SchemeTranslation(lang="en", name=slug, summary="x")]
+            s.rules = [models.SchemeRule(field="owns_land", op="eq", value=True, label={"en": "Owns land"})]
+            db.add(s)
+        add("verified-pb", "verified", "PB"); add("draft-pb", "draft", "PB"); add("verified-hr", "verified", "HR")
+        db.commit()
+    def override():
+        with S() as db: yield db
+    app.dependency_overrides[get_db] = override
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+def test_only_verified_schemes_for_state(client):
+    names = [s["slug"] for s in client.get("/schemes?state=PB").json()]
+    assert names == ["verified-pb"]
+
+def test_match_explains_criteria(client):
+    r = client.post("/match", json={"state": "PB", "owns_land": False}).json()
+    assert r[0]["verdict"] == "unlikely" and r[0]["criteria"][0]["state"] == "not_met"

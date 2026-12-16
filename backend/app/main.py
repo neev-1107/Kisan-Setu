@@ -1,0 +1,57 @@
+from fastapi import FastAPI, Depends, Query
+from pydantic import BaseModel
+from sqlalchemy import select, or_
+from sqlalchemy.orm import Session
+from . import models
+from .db import Base, engine, get_db
+from .engine import Rule, evaluate
+
+app = FastAPI(title="Kisan Setu API", version="0.1.0")
+Base.metadata.create_all(engine)
+LANGS = {"en", "hi", "pa"}
+
+class Profile(BaseModel):
+    """Minimum facts only. No Aadhaar, bank details or OTPs, ever."""
+    state: str = "PB"
+    owns_land: bool | None = None
+    pays_income_tax: bool | None = None
+    govt_employee: bool | None = None
+    has_ration_card: bool | None = None
+    wants_machinery: bool | None = None
+
+def pick(scheme, lang):
+    t = {x.lang: x for x in scheme.translations}
+    return t.get(lang) or t.get("en")
+
+def visible(db: Session, state: str):
+    q = select(models.Scheme).where(models.Scheme.status == "verified",
+        or_(models.Scheme.state_code == state, models.Scheme.state_code.is_(None)))
+    return db.scalars(q).all()
+
+@app.get("/health")
+def health(): return {"ok": True}
+
+@app.get("/schemes")
+def schemes(state: str = "PB", lang: str = Query("en"), db: Session = Depends(get_db)):
+    lang = lang if lang in LANGS else "en"
+    out = []
+    for s in visible(db, state):
+        t = pick(s, lang)
+        out.append({"slug": s.slug, "name": t.name, "summary": t.summary, "official_url": s.official_url,
+                    "last_verified_at": s.last_verified_at})
+    return out
+
+@app.post("/match")
+def match(profile: Profile, lang: str = "en", db: Session = Depends(get_db)):
+    lang = lang if lang in LANGS else "en"
+    facts = profile.model_dump()
+    order = {"likely": 0, "maybe": 1, "unlikely": 2}
+    out = []
+    for s in visible(db, profile.state):
+        verdict, res = evaluate([Rule(r.field, r.op, r.value, r.label) for r in s.rules], facts)
+        t = pick(s, lang)
+        out.append({"slug": s.slug, "name": t.name, "summary": t.summary, "verdict": verdict,
+            "official_url": s.official_url, "last_verified_at": s.last_verified_at,
+            "criteria": [{"label": r.label.get(lang) or r.label.get("en"), "state": st} for r, st in res],
+            "documents": [d.label.get(lang) or d.label.get("en") for d in s.documents]})
+    return sorted(out, key=lambda x: order[x["verdict"]])
