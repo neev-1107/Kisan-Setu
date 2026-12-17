@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from fastapi import FastAPI, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy import select, or_
@@ -9,6 +10,7 @@ from .engine import Rule, evaluate
 app = FastAPI(title="Kisan Setu API", version="0.1.0")
 Base.metadata.create_all(engine)
 LANGS = {"en", "hi", "pa"}
+IST = timezone(timedelta(hours=5, minutes=30))  # India time
 
 class Profile(BaseModel):
     """Minimum facts only. No Aadhaar, bank details or OTPs, ever."""
@@ -24,8 +26,10 @@ def pick(scheme, lang):
     return t.get(lang) or t.get("en")
 
 def visible(db: Session, state: str):
+    today = datetime.now(IST).date()
     q = select(models.Scheme).where(models.Scheme.status == "verified",
-        or_(models.Scheme.state_code == state, models.Scheme.state_code.is_(None)))
+        or_(models.Scheme.state_code == state, models.Scheme.state_code.is_(None)),
+        or_(models.Scheme.deadline.is_(None), models.Scheme.deadline >= today))  # hide past deadlines
     return db.scalars(q).all()
 
 @app.get("/health")
@@ -37,6 +41,8 @@ def schemes(state: str = "PB", lang: str = Query("en"), db: Session = Depends(ge
     out = []
     for s in visible(db, state):
         t = pick(s, lang)
+        if t is None:  # no text to show, so skip instead of crashing
+            continue
         out.append({"slug": s.slug, "name": t.name, "summary": t.summary, "official_url": s.official_url,
                     "last_verified_at": s.last_verified_at})
     return out
@@ -50,6 +56,8 @@ def match(profile: Profile, lang: str = "en", db: Session = Depends(get_db)):
     for s in visible(db, profile.state):
         verdict, res = evaluate([Rule(r.field, r.op, r.value, r.label) for r in s.rules], facts)
         t = pick(s, lang)
+        if t is None:  # no text to show, so skip instead of crashing
+            continue
         out.append({"slug": s.slug, "name": t.name, "summary": t.summary, "verdict": verdict,
             "official_url": s.official_url, "last_verified_at": s.last_verified_at,
             "criteria": [{"label": r.label.get(lang) or r.label.get("en"), "state": st} for r, st in res],

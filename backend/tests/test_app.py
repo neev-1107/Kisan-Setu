@@ -1,3 +1,4 @@
+from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -33,12 +34,16 @@ def client():
     Base.metadata.create_all(eng)
     S = sessionmaker(bind=eng)
     with S() as db:
-        def add(slug, status, state):
-            s = models.Scheme(slug=slug, level="state", state_code=state, status=status, official_url="https://example.gov.in")
-            s.translations = [models.SchemeTranslation(lang="en", name=slug, summary="x")]
+        def add(slug, status, state, deadline=None, has_text=True):
+            s = models.Scheme(slug=slug, level="state", state_code=state, status=status, deadline=deadline,
+                              official_url="https://example.gov.in")
+            if has_text:
+                s.translations = [models.SchemeTranslation(lang="en", name=slug, summary="x")]
             s.rules = [models.SchemeRule(field="owns_land", op="eq", value=True, label={"en": "Owns land"})]
             db.add(s)
         add("verified-pb", "verified", "PB"); add("draft-pb", "draft", "PB"); add("verified-hr", "verified", "HR")
+        add("expired-pb", "verified", "PB", deadline=date(2000, 1, 1))
+        add("no-text-pb", "verified", "PB", has_text=False)
         db.commit()
     def override():
         with S() as db: yield db
@@ -53,3 +58,8 @@ def test_only_verified_schemes_for_state(client):
 def test_match_explains_criteria(client):
     r = client.post("/match", json={"state": "PB", "owns_land": False}).json()
     assert r[0]["verdict"] == "unlikely" and r[0]["criteria"][0]["state"] == "not_met"
+
+def test_match_hides_expired_and_textless_schemes(client):
+    r = client.post("/match", json={"state": "PB"})
+    assert r.status_code == 200
+    assert [s["slug"] for s in r.json()] == ["verified-pb"]
