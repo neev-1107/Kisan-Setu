@@ -3,6 +3,7 @@ Government-benefits discovery and application assistance for farmers and familie
 
 ## Backend (Step 1: Foundation)
 cd backend && pip install -r requirements.txt
+alembic upgrade head        # create or update the database tables
 pytest                      # run tests
 uvicorn app.main:app --reload   # http://localhost:8000/docs
 Set DATABASE_URL=postgresql+psycopg://user:pass@host/db for PostgreSQL (SQLite by default for local dev).
