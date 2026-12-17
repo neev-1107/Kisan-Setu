@@ -7,7 +7,7 @@ from sqlalchemy import select, or_
 from sqlalchemy.orm import Session
 from . import models
 from .config import CORS_ORIGINS
-from .db import Base, engine, get_db
+from .db import get_db
 from .engine import Rule, evaluate
 from .errors import setup_errors
 
@@ -18,7 +18,6 @@ setup_errors(app)
 app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["GET", "POST"],
                    allow_headers=["Content-Type"])
 api = APIRouter(prefix="/api/v1")
-Base.metadata.create_all(engine)
 LANGS = {"en", "hi", "pa"}
 IST = timezone(timedelta(hours=5, minutes=30))  # India time
 
