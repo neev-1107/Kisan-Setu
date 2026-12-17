@@ -52,14 +52,21 @@ def client():
     app.dependency_overrides.clear()
 
 def test_only_verified_schemes_for_state(client):
-    names = [s["slug"] for s in client.get("/schemes?state=PB").json()]
+    names = [s["slug"] for s in client.get("/api/v1/schemes?state=PB").json()]
     assert names == ["verified-pb"]
 
 def test_match_explains_criteria(client):
-    r = client.post("/match", json={"state": "PB", "owns_land": False}).json()
+    r = client.post("/api/v1/match", json={"state": "PB", "owns_land": False}).json()
     assert r[0]["verdict"] == "unlikely" and r[0]["criteria"][0]["state"] == "not_met"
 
 def test_match_hides_expired_and_textless_schemes(client):
-    r = client.post("/match", json={"state": "PB"})
+    r = client.post("/api/v1/match", json={"state": "PB"})
     assert r.status_code == 200
     assert [s["slug"] for s in r.json()] == ["verified-pb"]
+
+def test_errors_have_one_shape(client):
+    r = client.post("/api/v1/match", json={"owns_land": "banana"})
+    assert r.status_code == 422
+    assert r.json()["error"]["message"] == "Invalid input"
+    assert r.json()["error"]["request_id"] == r.headers["X-Request-ID"]
+    assert client.get("/nope").json()["error"]["message"] == "Not Found"
