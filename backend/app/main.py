@@ -1,13 +1,23 @@
 from datetime import datetime, timedelta, timezone
-from fastapi import FastAPI, Depends, Query
+import logging
+from fastapi import APIRouter, FastAPI, Depends, Query
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import select, or_
 from sqlalchemy.orm import Session
 from . import models
+from .config import CORS_ORIGINS
 from .db import Base, engine, get_db
 from .engine import Rule, evaluate
+from .errors import setup_errors
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 app = FastAPI(title="Kisan Setu API", version="0.1.0")
+setup_errors(app)
+# added after setup_errors so CORS headers are also present on error replies
+app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["GET", "POST"],
+                   allow_headers=["Content-Type"])
+api = APIRouter(prefix="/api/v1")
 Base.metadata.create_all(engine)
 LANGS = {"en", "hi", "pa"}
 IST = timezone(timedelta(hours=5, minutes=30))  # India time
@@ -35,7 +45,7 @@ def visible(db: Session, state: str):
 @app.get("/health")
 def health(): return {"ok": True}
 
-@app.get("/schemes")
+@api.get("/schemes")
 def schemes(state: str = "PB", lang: str = Query("en"), db: Session = Depends(get_db)):
     lang = lang if lang in LANGS else "en"
     out = []
@@ -47,7 +57,7 @@ def schemes(state: str = "PB", lang: str = Query("en"), db: Session = Depends(ge
                     "last_verified_at": s.last_verified_at})
     return out
 
-@app.post("/match")
+@api.post("/match")
 def match(profile: Profile, lang: str = "en", db: Session = Depends(get_db)):
     lang = lang if lang in LANGS else "en"
     facts = profile.model_dump()
@@ -63,3 +73,5 @@ def match(profile: Profile, lang: str = "en", db: Session = Depends(get_db)):
             "criteria": [{"label": r.label.get(lang) or r.label.get("en"), "state": st} for r, st in res],
             "documents": [d.label.get(lang) or d.label.get("en") for d in s.documents]})
     return sorted(out, key=lambda x: order[x["verdict"]])
+
+app.include_router(api)
