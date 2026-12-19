@@ -1,0 +1,31 @@
+# Runs automatically on every pull request and every change to main.
+name: Backend checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read   # the checks can only read the code, nothing else
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install libraries
+        run: |
+          python -m pip install -r requirements.txt -r requirements-dev.txt pip-audit
+      - name: Style check
+        run: python -m ruff check .
+      - name: Tests
+        run: python -m pytest
+      - name: Security scan of libraries
+        run: python -m pip_audit -r requirements.txt
