@@ -1,13 +1,16 @@
 from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
-from app.db import Base, get_db
-from app.main import app
+
 from app import models
-from app.engine import Rule, evaluate, eval_rule
+from app.db import Base, get_db
+from app.engine import Rule, eval_rule, evaluate
+from app.main import app
+
 
 def R(f, o, v): return Rule(f, o, v, {"en": f})
 
@@ -41,12 +44,15 @@ def client():
                 s.translations = [models.SchemeTranslation(lang="en", name=slug, summary="x")]
             s.rules = [models.SchemeRule(field="owns_land", op="eq", value=True, label={"en": "Owns land"})]
             db.add(s)
-        add("verified-pb", "verified", "PB"); add("draft-pb", "draft", "PB"); add("verified-hr", "verified", "HR")
+        add("verified-pb", "verified", "PB")
+        add("draft-pb", "draft", "PB")
+        add("verified-hr", "verified", "HR")
         add("expired-pb", "verified", "PB", deadline=date(2000, 1, 1))
         add("no-text-pb", "verified", "PB", has_text=False)
         db.commit()
     def override():
-        with S() as db: yield db
+        with S() as db:
+            yield db
     app.dependency_overrides[get_db] = override
     yield TestClient(app)
     app.dependency_overrides.clear()

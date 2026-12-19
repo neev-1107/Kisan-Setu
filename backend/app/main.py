@@ -1,10 +1,12 @@
-from datetime import datetime, timedelta, timezone
 import logging
-from fastapi import APIRouter, FastAPI, Depends, Query
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from sqlalchemy import select, or_
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
+
 from . import models
 from .config import CORS_ORIGINS
 from .db import get_db
