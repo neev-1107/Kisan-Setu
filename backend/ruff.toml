@@ -1,0 +1,10 @@
+# Style and mistake checker. Run: python -m ruff check .
+line-length = 120
+extend-exclude = ["alembic/versions"]  # auto-generated files
+
+[lint]
+select = ["E", "F", "I", "B"]  # errors, unused code, import order, likely bugs
+ignore = ["B008"]  # FastAPI normally uses Depends(...) in function arguments
+
+[lint.isort]
+known-third-party = ["alembic"]  # our folder is also called alembic; the library is meant

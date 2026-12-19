@@ -1,7 +1,10 @@
-from datetime import datetime, date
-from sqlalchemy import String, Text, JSON, ForeignKey, DateTime, Date
+from datetime import date, datetime
+
+from sqlalchemy import JSON, Date, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from .db import Base
+
 
 def now(): return datetime.utcnow()
 
