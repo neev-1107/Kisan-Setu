@@ -1,0 +1,8 @@
+# Keep secrets, local databases and tests out of the image
+.env
+.env.*
+*.db
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+tests/

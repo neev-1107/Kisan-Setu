@@ -1,0 +1,31 @@
+# Starts the database and the backend together: docker compose up --build
+# The database password is NOT written here. Put POSTGRES_PASSWORD in a local .env file
+# (that file is ignored by Git and must never be pushed).
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: kisan
+      POSTGRES_DB: kisan
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Create a .env file with POSTGRES_PASSWORD=choose-a-password}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kisan -d kisan"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://kisan:${POSTGRES_PASSWORD}@db:5432/kisan
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8000:8000"
+
+volumes:
+  dbdata:
